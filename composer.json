@@ -1,10 +1,10 @@
 {
     "name": "agilisdating/agilis-ads",
-    "description": "Official PHP client for the Agilis Advertising REST API: Offers, Events and webhooks.",
+    "description": "Agilis Advertising API: the official PHP library, by Agilis Dating Ltd, for creating and managing local Offers and Events, reading their results and verifying webhooks.",
     "type": "library",
     "license": "MIT",
-    "keywords": ["agilis", "advertising", "api", "sdk", "offers", "events", "webhooks", "psr-18"],
-    "homepage": "https://github.com/agilisdating/agilis-ads-php",
+    "keywords": ["agilis", "advertising", "local-advertising", "api", "api-client", "sdk", "offers", "events", "webhooks", "psr-18"],
+    "homepage": "https://www.agilis.dating/business/developers/sdks",
     "support": {
         "email": "help@agilis.dating",
         "issues": "https://github.com/agilisdating/agilis-ads-php/issues",
@@ -13,7 +13,7 @@
     },
     "authors": [
         {
-            "name": "Agilis",
+            "name": "Agilis Dating Ltd",
             "email": "help@agilis.dating",
             "homepage": "https://www.agilis.dating"
         }

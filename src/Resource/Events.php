@@ -101,7 +101,8 @@ final class Events extends AbstractResource
     }
 
     /**
-     * POST /events: publishes an Event, paid from the balance (`payment_method` defaults to `B`).
+     * POST /events: publishes an Event, paid from the balance of the person who owns the API key (`payment_method`
+     * defaults to `B`).
      *
      * An `Idempotency-Key` is always sent: yours, or a random UUID made once for this call and
      * reused on every retry. `dryRun` checks the Event, the fee and the balance, publishing nothing.

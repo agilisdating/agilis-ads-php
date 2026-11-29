@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Agilis\Ads\Tests\Unit;
 
 use Agilis\Ads\AgilisClient;
+use Agilis\Ads\Exception\NotFoundException;
 use Agilis\Ads\Tests\Support\ClientTestCase;
+use Agilis\Ads\Tests\Support\MockHttpClient;
 use Agilis\Ads\Upload;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -22,6 +24,7 @@ final class OperationsTest extends ClientTestCase
         yield 'categories.list' => [fn(AgilisClient $c) => $c->categories->list(), 'GET', '/categories', []];
         yield 'interests.list' => [fn(AgilisClient $c) => $c->interests->list(), 'GET', '/interests', []];
         yield 'offers.list' => [fn(AgilisClient $c) => $c->offers->list(['limit' => 5, 'offer_status' => 'active']), 'GET', '/offers', ['limit' => '5', 'offer_status' => 'active', 'environment' => 'test']];
+        yield 'offers.get' => [fn(AgilisClient $c) => $c->offers->get(45), 'GET', '/offers/45', []];
         yield 'offers.pause' => [fn(AgilisClient $c) => $c->offers->pause(45), 'POST', '/offers/45/pause', []];
         yield 'offers.resume' => [fn(AgilisClient $c) => $c->offers->resume(45), 'POST', '/offers/45/resume', []];
         yield 'offers.analytics' => [fn(AgilisClient $c) => $c->offers->analytics(45, ['interval' => '7d']), 'GET', '/offers/45/analytics', ['interval' => '7d']];
@@ -380,5 +383,100 @@ final class OperationsTest extends ClientTestCase
             'currency' => 'GBP',
             'image' => Upload::fromBytes('JPEG', 'salsa.jpg'),
         ];
+    }
+
+    public function testGetOfferReturnsTheOffer(): void
+    {
+        $this->http->queueJson([
+            'offer_id' => 45,
+            'title' => '20% off summer sale',
+            'category' => 'Retail',
+            'advertised_name' => null,
+            'gender' => ['Male', 'Female'],
+            'interests' => [['interest_id' => 3, 'interest_name' => 'Cooking']],
+            'offer_status' => 'Active',
+            'status' => 'enabled',
+        ]);
+
+        $result = $this->client()->offers->get(45);
+
+        self::assertSame(200, $result->statusCode);
+        self::assertSame(45, $result['offer_id']);
+        self::assertSame('Active', $result['offer_status']);
+        self::assertNull($result['advertised_name']);
+    }
+
+    public function testGetOfferNotFound(): void
+    {
+        $this->http->queue(MockHttpClient::json(['return_code' => 'E1', 'message' => 'Offer not found'], 404));
+
+        try {
+            $this->client(maxRetries: 0)->offers->get(99999);
+            self::fail('expected a NotFoundException');
+        } catch (NotFoundException $e) {
+            self::assertSame(404, $e->httpStatus);
+            self::assertSame('E1', $e->returnCode);
+        }
+    }
+
+    public function testOfferAnalyticsByDayAndDemographics(): void
+    {
+        $groups = [];
+        foreach (['18-24', '25-34', '35-44', '45-54', '55-64', '65+'] as $age) {
+            foreach (['Female', 'Male', 'Non-binary'] as $gender) {
+                $groups[] = ['age_group' => $age, 'gender' => $gender, 'count' => 0, 'hidden' => false];
+            }
+        }
+        $views = $groups;
+        $views[3] = ['age_group' => '25-34', 'gender' => 'Female', 'count' => 12, 'hidden' => false];
+        $views[4] = ['age_group' => '25-34', 'gender' => 'Male', 'count' => null, 'hidden' => true];
+        $genders = static fn(int $female) => [
+            ['gender' => 'Female', 'count' => $female],
+            ['gender' => 'Male', 'count' => 0],
+            ['gender' => 'Non-binary', 'count' => 0],
+        ];
+
+        $this->http->queueJson([
+            'offer_id' => 45,
+            'interval' => '7d',
+            'start_datetime' => '2027-07-10T08:00:00Z',
+            'end_datetime' => '2027-07-12T20:30:00Z',
+            'status' => 'Active',
+            'metrics' => ['views' => 20, 'clicks' => 0],
+            'time_zone' => 'Europe/London',
+            'by_day' => [
+                ['date' => '2027-07-10', 'views' => 8, 'clicks' => 0],
+                ['date' => '2027-07-11', 'views' => 12, 'clicks' => 0],
+            ],
+            'demographics' => [
+                'min_group_size' => 5,
+                'views' => ['total' => 12, 'has_hidden_groups' => true, 'by_gender' => $genders(12), 'groups' => $views],
+                'clicks' => ['total' => 0, 'has_hidden_groups' => false, 'by_gender' => $genders(0), 'groups' => $groups],
+            ],
+        ]);
+
+        $result = $this->client()->offers->analytics(45, ['interval' => '7d']);
+
+        $metrics = $result['metrics'];
+        self::assertIsArray($metrics);
+        self::assertSame(20, $metrics['views']);
+        self::assertSame('Europe/London', $result['time_zone']);
+
+        $byDay = $result['by_day'];
+        self::assertIsList($byDay);
+        self::assertCount(2, $byDay);
+        self::assertSame(['date' => '2027-07-11', 'views' => 12, 'clicks' => 0], $byDay[1]);
+
+        $demographics = $result['demographics'];
+        self::assertIsArray($demographics);
+        self::assertSame(5, $demographics['min_group_size']);
+        $viewSplit = $demographics['views'];
+        self::assertIsArray($viewSplit);
+        self::assertTrue($viewSplit['has_hidden_groups']);
+        $viewGroups = $viewSplit['groups'];
+        self::assertIsList($viewGroups);
+        self::assertCount(18, $viewGroups);
+        self::assertSame(['age_group' => '25-34', 'gender' => 'Male', 'count' => null, 'hidden' => true], $viewGroups[4]);
+        self::assertSame(['age_group' => '25-34', 'gender' => 'Female', 'count' => 12, 'hidden' => false], $viewGroups[3]);
     }
 }
