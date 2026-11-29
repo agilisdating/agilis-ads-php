@@ -10,7 +10,7 @@ use Agilis\Ads\Upload;
 use Psr\Http\Message\StreamInterface;
 
 /**
- * Offers: estimate, create, list, pause, resume, analytics and delete.
+ * Offers: estimate, create, list, get, pause, resume, analytics and delete.
  *
  * Dates are ISO 8601 strings in UTC (`2027-07-10T08:00:00Z`) or `DateTimeInterface` objects.
  * `environment` is filled in from the API key when you leave it out.
@@ -55,6 +55,33 @@ use Psr\Http\Message\StreamInterface;
  *     created_before?: string|\DateTimeInterface,
  * }
  * @phpstan-type AnalyticsParams array{interval: '24h'|'7d'|'30d'|'60d'|'90d'|'all'}
+ *
+ * The response of `analytics()`. `by_day` and `demographics` were added in 0.2.0; the other fields are unchanged.
+ *
+ * @phpstan-type AudienceGender 'Female'|'Male'|'Non-binary'
+ * @phpstan-type AudienceGroup array{
+ *     age_group: '18-24'|'25-34'|'35-44'|'45-54'|'55-64'|'65+',
+ *     gender: AudienceGender,
+ *     count: int|null,
+ *     hidden: bool,
+ * }
+ * @phpstan-type AudienceSplit array{
+ *     total: int,
+ *     has_hidden_groups: bool,
+ *     by_gender: list<array{gender: AudienceGender, count: int}>,
+ *     groups: list<AudienceGroup>,
+ * }
+ * @phpstan-type OfferAnalytics array{
+ *     offer_id: int,
+ *     interval: '24h'|'7d'|'30d'|'60d'|'90d'|'all',
+ *     start_datetime: string|null,
+ *     end_datetime: string|null,
+ *     status: string,
+ *     metrics: array{views: int, clicks: int},
+ *     time_zone?: string,
+ *     by_day?: list<array{date: string, views: int, clicks: int}>,
+ *     demographics?: array{min_group_size: int, views: AudienceSplit, clicks: AudienceSplit},
+ * }
  */
 final class Offers extends AbstractResource
 {
@@ -110,6 +137,16 @@ final class Offers extends AbstractResource
     }
 
     /**
+     * GET /offers/{offer_id}: one Offer, with the same fields as an item of `list()`, in the key's mode.
+     *
+     * An Offer of another account, of the other mode, or one that was deleted is a `NotFoundException`.
+     */
+    public function get(int $offerId): ApiResponse
+    {
+        return $this->getJson('/offers/' . self::segment($offerId));
+    }
+
+    /**
      * POST /offers/{offer_id}/pause.
      */
     public function pause(int $offerId): ApiResponse
@@ -126,7 +163,11 @@ final class Offers extends AbstractResource
     }
 
     /**
-     * GET /offers/{offer_id}/analytics.
+     * GET /offers/{offer_id}/analytics: views and clicks over the period, in total (`metrics`), for each day
+     * (`by_day`, in `time_zone`) and by age group and gender (`demographics`).
+     *
+     * To protect members, an age-and-gender group with fewer than `demographics.min_group_size` (5) views or
+     * clicks is hidden: its `count` is `null` and `hidden` is `true`. The response has the `OfferAnalytics` shape.
      *
      * @param AnalyticsParams $params
      */

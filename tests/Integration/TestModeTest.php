@@ -6,6 +6,7 @@ namespace Agilis\Ads\Tests\Integration;
 
 use Agilis\Ads\AgilisClient;
 use Agilis\Ads\Exception\AgilisException;
+use Agilis\Ads\Exception\NotFoundException;
 use Agilis\Ads\Exception\PermissionException;
 use Agilis\Ads\Upload;
 use PHPUnit\Framework\TestCase;
@@ -53,6 +54,47 @@ final class TestModeTest extends TestCase
         self::assertSame('test', self::$client->mode);
 
         return self::$client;
+    }
+
+    /** The README quick start, as written there. */
+    public function testReadmeQuickStart(): void
+    {
+        $result = $this->client()->categories->list();
+        self::assertIsArray($result['categories']);
+        self::assertGreaterThan(0, count($result['categories']));
+    }
+
+    public function testGetOfferAndAnalytics(): void
+    {
+        $offers = $this->client()->offers->list(['limit' => 1]);
+        self::assertIsArray($offers['data']);
+
+        if ($offers['data'] === []) {
+            self::markTestSkipped('This Test key has no Offers to read.');
+        }
+
+        $first = $offers['data'][0];
+        self::assertIsArray($first);
+        $offerId = $first['offer_id'];
+        self::assertIsInt($offerId);
+
+        $offer = $this->client()->offers->get($offerId);
+        self::assertSame($offerId, $offer['offer_id']);
+        self::assertSame($first['offer_status'], $offer['offer_status']);
+
+        $analytics = $this->client()->offers->analytics($offerId, ['interval' => '7d']);
+        self::assertIsString($analytics['time_zone']);
+        self::assertIsArray($analytics['by_day']);
+        self::assertIsArray($analytics['demographics']);
+        self::assertIsArray($analytics['demographics']['views']);
+        self::assertIsArray($analytics['demographics']['views']['groups']);
+        self::assertCount(18, $analytics['demographics']['views']['groups']);
+    }
+
+    public function testGetOfferThatDoesNotExist(): void
+    {
+        $this->expectException(NotFoundException::class);
+        $this->client()->offers->get(2147483647);
     }
 
     public function testCategoriesAndInterests(): void

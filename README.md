@@ -1,10 +1,21 @@
-# Agilis Advertising API PHP SDK
+# Agilis Advertising API for PHP
 
-The official PHP client for the [Agilis Advertising REST API](https://www.agilis.dating/api-doc): create and manage Offers and Events, read their results, and verify the webhooks Agilis sends you.
+The official PHP library for the Agilis Advertising API, by Agilis Dating Ltd. Approved businesses and agencies use it to create and manage local Offers and Events, estimate prices, read aggregated results and receive webhooks. The API gives no access to member profiles, messages or any information that identifies a member.
 
-- PHP 8.2 or newer
+- Source: https://github.com/agilisdating/agilis-ads-php
+- Developer hub: https://www.agilis.dating/business/developers
+- SDKs: https://www.agilis.dating/business/developers/sdks
+- MCP server for AI assistants: https://www.agilis.dating/business/developers/mcp
+- API reference: https://www.agilis.dating/api-doc (Markdown: https://www.agilis.dating/api-doc.md; OpenAPI: https://www.agilis.dating/openapi.json; AsyncAPI for webhooks: https://www.agilis.dating/asyncapi.json)
+- Change log: [CHANGELOG.md](CHANGELOG.md), and the API change log at https://www.agilis.dating/api-doc/changelog
+- Licence: [MIT](LICENSE)
+- Support: help@agilis.dating
+- Status: https://status.agilis.dating
+
+## Requirements
+
+- PHP 8.2 or later (tested on 8.2 and 8.4), with `ext-json`
 - Any [PSR-18](https://www.php-fig.org/psr/psr-18/) HTTP client; [Guzzle](https://docs.guzzlephp.org/) is suggested
-- MIT licence
 
 ## Install
 
@@ -49,7 +60,68 @@ $estimate = $agilis->offers->estimatePrice([
 echo $estimate['estimated_cost'], ' ', $estimate['currency'], "\n";
 ```
 
-A Test key never shows anything to members and never charges anything. The same code works with a Live key (`pk_live_`): then changes are real.
+A Test key never shows anything to members and never charges anything. The Test-mode run in this repository's CI makes these same calls on every change.
+
+More in [`examples/`](examples): [`test-mode.php`](examples/test-mode.php) (categories, a price estimate, an Offer dry run and auto-paging, in Test mode) and [`webhook-receiver.php`](examples/webhook-receiver.php) (a minimal webhook receiver).
+
+## Live mode
+
+With a Live key (`pk_live_`) changes are real: members see your Offers and Events, and creating an Offer or publishing an Event is paid from the balance of the person who owns the API key. The Organisation balance in the Ad Portal is everyone's balances added together, not a shared wallet. Card payment is available for Offers only, through a payment link sent by email.
+
+The same code runs in both modes; the key decides. To make sure a script never runs against Live:
+
+```php
+if ($agilis->isLive()) {
+    throw new RuntimeException('This script only runs in Test mode.');
+}
+```
+
+## Errors
+
+Every error is an `Agilis\Ads\Exception\AgilisException` carrying `httpStatus`, `returnCode`, the message, the parsed `body` and the response `headers`.
+
+| Exception | When |
+|---|---|
+| `AuthenticationException` | 401 |
+| `PermissionException` | 403 |
+| `NotFoundException` | 404 |
+| `ConflictException` | 409 |
+| `InvalidRequestException` | 400, 422, or HTTP 200 with a `return_code` starting with `E` |
+| `RateLimitException` | 429, with `retryAfter` in seconds |
+| `ApiException` | 5xx and anything else |
+| `ConnectionException` | no response |
+| `SignatureVerificationException` | `webhooks->constructEvent()` |
+
+Some refusals arrive as HTTP 200 with an `E` code, for example `E3` when the balance is too low for an Offer. These throw `InvalidRequestException` too, with `httpStatus` 200. `S1` and `S2` are both success. Return codes are scoped to the endpoint: see the [return codes](https://www.agilis.dating/api-doc) for each one.
+
+```php
+use Agilis\Ads\Exception\AgilisException;
+use Agilis\Ads\Exception\InvalidRequestException;
+use Agilis\Ads\Exception\RateLimitException;
+
+try {
+    $agilis->offers->create($params);
+} catch (InvalidRequestException $e) {
+    echo "Refused ({$e->returnCode}): {$e->getMessage()}\n";
+} catch (RateLimitException $e) {
+    echo "Slow down; retry in {$e->retryAfter} seconds\n";
+} catch (AgilisException $e) {
+    echo "HTTP {$e->httpStatus}: {$e->getMessage()}\n";
+}
+```
+
+## Other SDKs and the MCP server
+
+The same API in other languages:
+
+- Node.js and TypeScript: [agilis-ads-node](https://github.com/agilisdating/agilis-ads-node) (npm `@agilisdating/ads`)
+- Python: [agilis-ads-python](https://github.com/agilisdating/agilis-ads-python) (PyPI `agilis-ads`)
+- .NET: [agilis-ads-dotnet](https://github.com/agilisdating/agilis-ads-dotnet) (NuGet `Agilis.Ads`)
+- Java: [agilis-ads-java](https://github.com/agilisdating/agilis-ads-java) (Maven Central `dating.agilis:agilis-ads`)
+- Go: [agilis-ads-go](https://github.com/agilisdating/agilis-ads-go) (`github.com/agilisdating/agilis-ads-go`)
+- Ruby: [agilis-ads-ruby](https://github.com/agilisdating/agilis-ads-ruby) (RubyGems `agilis-ads`)
+
+To work with your Offers and Events from an AI assistant instead, connect the Agilis MCP server: https://www.agilis.dating/business/developers/mcp
 
 ## The client
 
@@ -72,13 +144,7 @@ $agilis = new AgilisClient(
 | `httpClient` | discovered | Any PSR-18 client. |
 | `requestFactory`, `streamFactory` | discovered | PSR-17 factories. |
 
-**Mode.** The key decides it: `pk_test_` is Test and `pk_live_` is Live. `$agilis->mode` is `test` or `live`, and `isTest()` / `isLive()` say the same, so you can refuse to run against Live:
-
-```php
-if ($agilis->isLive()) {
-    throw new RuntimeException('This script only runs in Test mode.');
-}
-```
+**Mode.** The key decides it: `pk_test_` is Test and `pk_live_` is Live. `$agilis->mode` is `test` or `live`, and `isTest()` / `isLive()` say the same (see [Live mode](#live-mode)).
 
 Operations that take `environment` fill it in from the key when you leave it out.
 
@@ -96,6 +162,7 @@ Path parameters are arguments; everything else is one array of parameters, with 
 | | `create($params, $idempotencyKey = null, $dryRun = false)` | `POST /offers` (multipart) |
 | | `list($params = [])` | `GET /offers` |
 | | `listAutoPaging($params = [])` | every page of `GET /offers` |
+| | `get($offerId)` | `GET /offers/{offer_id}` |
 | | `pause($offerId)` | `POST /offers/{offer_id}/pause` |
 | | `resume($offerId)` | `POST /offers/{offer_id}/resume` |
 | | `analytics($offerId, ['interval' => '7d'])` | `GET /offers/{offer_id}/analytics` |
@@ -142,6 +209,27 @@ $offer->statusCode;             // 200
 $offer->header('X-RateLimit-Remaining');
 $offer->rateLimitRemaining();   // as an int
 ```
+
+### Reading an Offer and its results
+
+```php
+$offer = $agilis->offers->get(45);
+echo $offer['title'], ' ', $offer['offer_status'], "\n"; // the same fields as an item of list()
+
+$result = $agilis->offers->analytics(45, ['interval' => '7d']);
+echo $result['metrics']['views'], ' views, ', $result['metrics']['clicks'], " clicks\n";
+
+foreach ($result['by_day'] as $day) {            // one entry per day, in $result['time_zone']
+    echo $day['date'], ' ', $day['views'], ' ', $day['clicks'], "\n";
+}
+
+foreach ($result['demographics']['views']['groups'] as $group) {
+    // To protect members, a group with fewer than 5 views (min_group_size) is hidden: count is null.
+    echo $group['age_group'], ' ', $group['gender'], ' ', $group['hidden'] ? 'hidden' : $group['count'], "\n";
+}
+```
+
+An Offer of another account or of the other mode, or a deleted one, throws `NotFoundException`. `by_day` adds up to `metrics`; `demographics.*.total` counts only the groups shown, so it is usually lower. The response shape is described as the `OfferAnalytics` array shape in [`src/Resource/Offers.php`](src/Resource/Offers.php).
 
 ### Creating an Offer
 
@@ -197,9 +285,9 @@ $event = $agilis->events->publish([
 $agilis->events->edit($event['event_id'], ['title' => 'Cuban Salsa: Friday Social']);
 ```
 
-`payment_method` defaults to `B` (the balance), the only method for Events. An edit is always sent as a multipart `POST` with `X-HTTP-Method-Override: PATCH`, with or without a new image.
+`payment_method` defaults to `B` (the balance of the person who owns the API key), the only method for Events. An edit is always sent as a multipart `POST` with `X-HTTP-Method-Override: PATCH`, with or without a new image.
 
-### Pagination
+## Pagination
 
 `offers->list()`, `events->list()` and `webhookEvents->list()` return one page, an `Agilis\Ads\Page`:
 
@@ -248,40 +336,6 @@ Other `POST` and `PATCH` requests are not retried on a 5xx, because the change m
 
 The API allows 60 requests a minute per key. Every response carries `X-RateLimit-Limit` and `X-RateLimit-Remaining`.
 
-## Errors
-
-Every error is an `Agilis\Ads\Exception\AgilisException` carrying `httpStatus`, `returnCode`, the message, the parsed `body` and the response `headers`.
-
-| Exception | When |
-|---|---|
-| `AuthenticationException` | 401 |
-| `PermissionException` | 403 |
-| `NotFoundException` | 404 |
-| `ConflictException` | 409 |
-| `InvalidRequestException` | 400, 422, or HTTP 200 with a `return_code` starting with `E` |
-| `RateLimitException` | 429, with `retryAfter` in seconds |
-| `ApiException` | 5xx and anything else |
-| `ConnectionException` | no response |
-| `SignatureVerificationException` | `webhooks->constructEvent()` |
-
-Some refusals arrive as HTTP 200 with an `E` code, for example `E3` when the balance is too low for an Offer. These throw `InvalidRequestException` too, with `httpStatus` 200. `S1` and `S2` are both success. Return codes are scoped to the endpoint: see the [return codes](https://www.agilis.dating/api-doc) for each one.
-
-```php
-use Agilis\Ads\Exception\AgilisException;
-use Agilis\Ads\Exception\InvalidRequestException;
-use Agilis\Ads\Exception\RateLimitException;
-
-try {
-    $agilis->offers->create($params);
-} catch (InvalidRequestException $e) {
-    echo "Refused ({$e->returnCode}): {$e->getMessage()}\n";
-} catch (RateLimitException $e) {
-    echo "Slow down; retry in {$e->retryAfter} seconds\n";
-} catch (AgilisException $e) {
-    echo "HTTP {$e->httpStatus}: {$e->getMessage()}\n";
-}
-```
-
 ## Webhooks
 
 Agilis signs every webhook with the `Agilis-Signature` header. `constructEvent()` checks it against your endpoint's secret, in constant time, accepting any matching `v1` signature (there are two while a rolled secret is still valid) and refusing a timestamp more than 5 minutes from now. It returns an `Agilis\Ads\WebhookEvent` or throws `SignatureVerificationException`, whose `reason` is `header`, `timestamp`, `signature` or `payload`.
@@ -319,11 +373,6 @@ match ($event->type) {
 
 An event can arrive more than once and out of order: use `id` to ignore repeats and `created` to order them.
 
-## Examples
-
-- [`examples/test-mode.php`](examples/test-mode.php): categories, a price estimate, an Offer dry run and auto-paging, in Test mode.
-- [`examples/webhook-receiver.php`](examples/webhook-receiver.php): a minimal webhook receiver.
-
 ## Development
 
 ```bash
@@ -334,13 +383,6 @@ composer cs          # coding standard
 ```
 
 `composer test:integration` runs read-only and dry-run calls against the API with a Test key in `AGILIS_TEST_API_KEY`. It is skipped without one and refuses a Live key.
-
-## Links
-
-- API reference: https://www.agilis.dating/api-doc (Markdown: https://www.agilis.dating/api-doc.md)
-- OpenAPI: https://www.agilis.dating/openapi.json
-- AsyncAPI (webhooks): https://www.agilis.dating/asyncapi.json
-- The API's public repository: https://github.com/agilisdating/agilis-ads-api
 
 ## Security
 
