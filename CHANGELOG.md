@@ -4,6 +4,10 @@ All notable changes to this package are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Added
+
+- `balance->addTestFunds()`: add test funds to your Test balance (`POST /balance/test-funds`). Test keys only; nothing is charged. A Live key throws `PermissionException` (HTTP 403, `E1`). The response is documented as the `TestFundsResult` array shape.
+
 ## [0.2.0] - 2026-11-29
 
 ### Added
