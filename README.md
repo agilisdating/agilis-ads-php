@@ -60,7 +60,9 @@ $estimate = $agilis->offers->estimatePrice([
 echo $estimate['estimated_cost'], ' ', $estimate['currency'], "\n";
 ```
 
-A Test key never shows anything to members and never charges anything. The Test-mode run in this repository's CI makes these same calls on every change.
+A Test key never shows anything to members and never charges anything. To try paid operations in Test mode, `$agilis->balance->addTestFunds()` adds free test funds to your Test balance. It works with a Test key only and nothing is charged; a Live key gets a `PermissionException` (HTTP 403, `E1`).
+
+The Test-mode run in this repository's CI makes these same calls on every change.
 
 More in [`examples/`](examples): [`test-mode.php`](examples/test-mode.php) (categories, a price estimate, an Offer dry run and auto-paging, in Test mode) and [`webhook-receiver.php`](examples/webhook-receiver.php) (a minimal webhook receiver).
 
@@ -170,6 +172,7 @@ Path parameters are arguments; everything else is one array of parameters, with 
 | `eventCategories` | `list()` | `GET /event-categories` |
 | `eventCurrencies` | `list()` | `GET /event-currencies` |
 | `eventConfig` | `get()` | `GET /event-config` |
+| `balance` | `addTestFunds()` | `POST /balance/test-funds` (Test keys only) |
 | `events` | `preview($params)` | `POST /events/preview` (multipart) |
 | | `publish($params, $idempotencyKey = null, $dryRun = false)` | `POST /events` (multipart) |
 | | `list($params = [])` | `GET /events` |

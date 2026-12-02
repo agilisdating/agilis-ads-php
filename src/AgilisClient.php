@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Agilis\Ads;
 
 use Agilis\Ads\Internal\Transport;
+use Agilis\Ads\Resource\Balance;
 use Agilis\Ads\Resource\Categories;
 use Agilis\Ads\Resource\EventCategories;
 use Agilis\Ads\Resource\EventConfig;
@@ -47,6 +48,7 @@ final class AgilisClient
     public readonly EventCategories $eventCategories;
     public readonly EventCurrencies $eventCurrencies;
     public readonly EventConfig $eventConfig;
+    public readonly Balance $balance;
     public readonly Events $events;
     public readonly WebhookEndpoints $webhookEndpoints;
     public readonly WebhookEvents $webhookEvents;
@@ -102,6 +104,7 @@ final class AgilisClient
         $this->eventCategories = new EventCategories($transport, $this->mode);
         $this->eventCurrencies = new EventCurrencies($transport, $this->mode);
         $this->eventConfig = new EventConfig($transport, $this->mode);
+        $this->balance = new Balance($transport, $this->mode);
         $this->events = new Events($transport, $this->mode);
         $this->webhookEndpoints = new WebhookEndpoints($transport, $this->mode);
         $this->webhookEvents = new WebhookEvents($transport, $this->mode);

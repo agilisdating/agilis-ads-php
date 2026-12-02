@@ -6,6 +6,7 @@ namespace Agilis\Ads\Tests\Unit;
 
 use Agilis\Ads\AgilisClient;
 use Agilis\Ads\Exception\NotFoundException;
+use Agilis\Ads\Exception\PermissionException;
 use Agilis\Ads\Tests\Support\ClientTestCase;
 use Agilis\Ads\Tests\Support\MockHttpClient;
 use Agilis\Ads\Upload;
@@ -33,6 +34,7 @@ final class OperationsTest extends ClientTestCase
         yield 'eventCategories.list' => [fn(AgilisClient $c) => $c->eventCategories->list(), 'GET', '/event-categories', []];
         yield 'eventCurrencies.list' => [fn(AgilisClient $c) => $c->eventCurrencies->list(), 'GET', '/event-currencies', []];
         yield 'eventConfig.get' => [fn(AgilisClient $c) => $c->eventConfig->get(), 'GET', '/event-config', []];
+        yield 'balance.addTestFunds' => [fn(AgilisClient $c) => $c->balance->addTestFunds(), 'POST', '/balance/test-funds', []];
         yield 'events.list' => [fn(AgilisClient $c) => $c->events->list(['event_status' => 'upcoming', 'owner_user_id' => 41]), 'GET', '/events', ['event_status' => 'upcoming', 'owner_user_id' => '41', 'environment' => 'test']];
         yield 'events.get' => [fn(AgilisClient $c) => $c->events->get(3104), 'GET', '/events/3104', []];
         yield 'events.cancel' => [fn(AgilisClient $c) => $c->events->cancel(3104), 'POST', '/events/3104/cancel', []];
@@ -417,6 +419,54 @@ final class OperationsTest extends ClientTestCase
             self::assertSame(404, $e->httpStatus);
             self::assertSame('E1', $e->returnCode);
         }
+    }
+
+    public function testAddTestFunds(): void
+    {
+        $this->http->queueJson([
+            'return_code' => 'S1',
+            'amount_added' => 100,
+            'currency' => 'GBP',
+            'balance' => 2391.22,
+            'organisation_balance' => 2391.22,
+            'message' => 'Test funds added. Nothing was charged.',
+        ]);
+
+        $result = $this->client()->balance->addTestFunds();
+
+        $request = $this->http->last();
+        self::assertSame('POST', $request->getMethod());
+        self::assertSame('/balance/test-funds', $request->getUri()->getPath());
+        self::assertSame('', $request->getUri()->getQuery());
+        self::assertSame('', (string) $request->getBody());
+        self::assertFalse($request->hasHeader('Idempotency-Key'));
+        self::assertSame(self::TEST_KEY, $request->getHeaderLine('x-api-key'));
+        self::assertSame(200, $result->statusCode);
+        self::assertSame('S1', $result->returnCode());
+        self::assertSame(100, $result['amount_added']);
+        self::assertSame('GBP', $result['currency']);
+        self::assertSame(2391.22, $result['balance']);
+        self::assertSame(2391.22, $result['organisation_balance']);
+        self::assertSame('Test funds added. Nothing was charged.', $result['message']);
+    }
+
+    public function testAddTestFundsWithALiveKeyIsAPermissionError(): void
+    {
+        $message = 'Test funds can only be added with a Test key. Live balances are topped up in the Ad Portal.';
+        $this->http->queue(MockHttpClient::json(['return_code' => 'E1', 'message' => $message], 403));
+
+        try {
+            $this->client(self::LIVE_KEY)->balance->addTestFunds();
+            self::fail('expected a PermissionException');
+        } catch (PermissionException $e) {
+            self::assertSame(403, $e->httpStatus);
+            self::assertSame('E1', $e->returnCode);
+            self::assertSame($message, $e->getMessage());
+        }
+
+        self::assertCount(1, $this->http->requests);
+        self::assertSame('POST', $this->http->last()->getMethod());
+        self::assertSame('/balance/test-funds', $this->http->last()->getUri()->getPath());
     }
 
     public function testOfferAnalyticsByDayAndDemographics(): void
