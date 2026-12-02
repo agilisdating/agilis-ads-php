@@ -98,7 +98,7 @@ final class ClientTest extends ClientTestCase
 
     public function testVersion(): void
     {
-        self::assertSame('0.2.0', Version::VERSION);
+        self::assertSame('0.3.0', Version::VERSION);
     }
 
     public function testNegativeRetriesAreRefused(): void
