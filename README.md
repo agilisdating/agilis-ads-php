@@ -268,8 +268,8 @@ Lists go as repeated `location[]`, `gender[]` and `interests[]` parts, and a `cr
 $preview = $agilis->events->preview([
     'title' => 'Beginners Cuban Salsa: Friday Social',
     'description' => 'Drop-in class for absolute beginners, followed by a social until late.',
-    'venue_name' => 'Bar Salsa',
-    'address' => '96 Charing Cross Road',
+    'venue_name' => 'Casa Candela',
+    'address' => '14 Marlowe Yard',
     'city' => 'London',
     'country_code' => 'GB',
     'location' => [51.5133, -0.1300],
